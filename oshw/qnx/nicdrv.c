@@ -64,6 +64,9 @@ const uint16 secMAC[3] = {0x0404, 0x0404, 0x0404};
 /** second MAC word is used for identification */
 #define RX_SEC  secMAC[1]
 
+/* BPF filter for ethercat frames */
+#define ETHERTYPE_PROTO_VER_STR "0x88a4"
+
 static char errbuf[PCAP_ERRBUF_SIZE];
 
 static void ecx_clear_rxbufstat(int *rxbufstat)
@@ -143,6 +146,25 @@ int ecx_setupnic(ecx_portt *port, const char *ifname, int secondary)
    if (rval != 0)
    {
       return 0;
+   }
+
+   /**
+    * On QNX if no filter is applied to a BPF fd all traffic is blocked
+    * for this we just added the ethercat proto version as the filter to allow all traffice through.
+    */
+   {
+      struct bpf_program filter;
+      if (pcap_compile(*psock, &filter, "ether proto " ETHERTYPE_PROTO_VER_STR,
+                       1, PCAP_NETMASK_UNKNOWN) != 0)
+      {
+         return 0;
+      }
+      rval = pcap_setfilter(*psock, &filter);
+      pcap_freecode(&filter);
+      if (rval != 0)
+      {
+         return 0;
+      }
    }
 
    for (i = 0; i < EC_MAXBUF; i++)
